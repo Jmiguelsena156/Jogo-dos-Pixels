@@ -1,0 +1,15 @@
+#display {
+    border: 5px solid black;
+}
+
+@media (max-aspect-ratio: 7/5) {
+    #display {
+        width: calc(100vw - 100px);
+    }
+}
+
+@media (min-aspect-ratio: 7/5) {
+    #display {
+        height: calc(100vh - 100px);
+    }
+}
