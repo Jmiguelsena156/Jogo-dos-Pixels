@@ -2,11 +2,11 @@
 
 /** Criar gerado com seed para labirinto procedural */
 function criarGerador(seed) {
-  return function() {
-    let t = seed += 0x6D2B79F5;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  return function(a, b) {
+        let h = (a * 374761393 + b * 668265263 + seed * 2147483647 + 1013904223) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        h = (h ^ (h >>> 16)) >>> 0;
+        return h / 4294967296;
   }
 }
 
@@ -22,8 +22,64 @@ function vetor_unitario(ponto_inicial, ponto_final) {
 
 /** Lógica de criação do labirinto */
 class Labirinto {
-    constructor() {
+    constructor(seed) {
+        this.gerador = criarGerador(seed);
+        this.blocos = [];
+    }
+
+    /** Gera os blocos na parte visivel da camera*/
+    camera_dentro(camera, largura_bloco, altura_bloco) {
+        for (let x = camera.x; x <= largura_bloco + camera.x; x++) {
+            for (let y = camera.y; y <= altura_bloco + camera.y; y++) {
+                if (
+                    (x % 2 === 0 && y % 2 === 0)
+                ) {
+                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                }
+
+                if (Math.abs(x % 2) === 1 && Math.abs(y % 2) === 1 && this.gerador(x, y) >= 0.5) {
+                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                }
+            }
+        }
+    }
+
+    /** Tira os blocos não visiveis pela camera do jogador */
+    camera_fora(camera, largura_bloco, altura_bloco) {
+        this.blocos = this.blocos.filter((bloco) => {
+            return (bloco.x - camera.x) >= 0 &&
+            (bloco.y - camera.y) >= 0 &&
+            (bloco.x - camera.x) <= largura_bloco &&
+            (bloco.y - camera.y) <= altura_bloco
+        })
+    }
+
+    /** Realizar modificações de remoção e inserção dos blocos*/
+    Modificar(camera, display) {
+        this.camera_dentro(camera, Math.round(display.width / 50), Math.round(display.height / 50));
+        this.camera_fora(camera, Math.round(display.width / 50), Math.round(display.height / 50));
+    }
+
+    /** Adiciona os blocos que estão visiveis e não estão repetidos */
+    construir_bloco(x, y, camera, largura_bloco, altura_bloco) {
+        const dentro_visao = (x - camera.x) >= 0 &&
+        (y - camera.y) >= 0 &&
+        (x - camera.x) <= largura_bloco &&
+        (y - camera.y) <= altura_bloco;
+
+        const nao_criado = this.blocos.every((bloco) => bloco.x !== x || bloco.y !== y);
         
+        if (nao_criado && dentro_visao) {
+            this.blocos.push({x: x, y: y});
+        }
+    }
+
+    /** Desenha o labirinto no ctx */
+    desenhar_labirinto(ctx, camera) {
+        ctx.fillStyle = "black";
+        this.blocos.forEach((bloco) => {
+            ctx.fillRect((bloco.x - camera.x) * 50, (bloco.y - camera.y) * 50, 50, 50);
+        })
     }
 }
 
@@ -33,10 +89,14 @@ class Jogo {
         this.display = document.getElementById("display");
         this.ctx = display.getContext("2d");
         this.teclas = {};
-        this.x = 0;
-        this.y = 0;
+        this.CENTRO = [Math.round(this.display.width / 100) * 50, Math.round(this.display.height / 100) * 50]
+        this.x = this.CENTRO[0];
+        this.y = this.CENTRO[1];
         this.camera = {x: 0, y: 0};
         this.movimentos = {};
+        this.moveu = false
+        this.cenario = new Labirinto(100);
+        this.cenario.Modificar(this.camera, this.display);
 
         this.display.addEventListener("touchstart", (toque) => {
             this.movimentos["inicio"] = [toque.touches[0].pageX, toque.touches[0].pageY];
@@ -57,41 +117,75 @@ class Jogo {
         if (this.movimentos["inicio"] && this.movimentos["final"]) {
             let direcao = vetor_unitario(this.movimentos["inicio"], this.movimentos["final"]);
 
-            this.x += 20 * direcao[0];
-            this.y += 20 * direcao[1];
+            if (
+                (this.x < this.CENTRO[0] + 2 * 50 && direcao[0] > 0) || 
+                (this.x > this.CENTRO[0] - 3 * 50 && direcao[0] < 0)
+            ) {
+                this.x += Math.floor(direcao[0]) * 50;
+            } else {
+                this.camera.y += Math.floor(direcao[1]);
+            }
+
+            if (
+                (this.y > this.CENTRO[1] - 3 * 50 && direcao[1] < 0) ||
+                (this.y < this.CENTRO[1] + 2 * 50 && direcao[1] > 0)
+            ) {
+                this.y += Math.floor(direcao[1]) * 50;
+            } else {
+                this.camera.y += Math.floor(direcao[1]);
+            }
+
+            this.moveu = true;
         }
     }
 
     /** Controles de teclado */
     Controles() {
-        if (this.teclas['w']) {
-            this.y -= 20;
+        if (this.teclas['w']  && this.y > this.CENTRO[1] - 3 * 50) {
+            this.y -= 50;
+        } else if (this.teclas['w']) {
+            this.camera.y -= 1;
         }
 
-        if (this.teclas['s']) {
-            this.y += 20;
+        if (this.teclas['s'] && this.y < this.CENTRO[1] + 2 * 50) {
+            this.y += 50;
+        } else if (this.teclas['s']) {
+            this.camera.y += 1;
         }
 
-        if (this.teclas['a']) {
-            this.x -= 20;
+        if (this.teclas['a'] && this.x > this.CENTRO[0] - 3 * 50) {
+            this.x -= 50;
+        } else if (this.teclas['a']) {
+            this.camera.x -= 1;
         }
 
-        if (this.teclas['d']) {
-            this.x += 20;
+        if (this.teclas['d'] && this.x < this.CENTRO[0] + 2 * 50) {
+            this.x += 50;
+        } else if (this.teclas['d']) {
+            this.camera.x += 1;
+        }
+
+        if (this.teclas['w'] || this.teclas['s'] || this.teclas['a'] || this.teclas['d']) {
+            this.moveu = true;
         }
     }
 
     /** Desenhar elementos na tela */
     Desenhar() {
         this.ctx.clearRect(0, 0, this.display.width, this.display.height);
+        this.cenario.desenhar_labirinto(this.ctx, this.camera);
         this.ctx.fillStyle = "red";
-        this.ctx.fillRect(10+this.x, 20+this.y, 50, 50);
+        this.ctx.fillRect(this.x, this.y, 50, 50);
     }
 
     /** Função responsável para rodar o jogo */
     Rodar() {
         this.Controles();
         this.Touch();
+        if (this.moveu) {
+            this.cenario.Modificar(this.camera, this.display);
+            this.moveu = false;
+        }
         this.Desenhar();
         requestAnimationFrame(() => this.Rodar());
     }
