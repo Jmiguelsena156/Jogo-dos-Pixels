@@ -1,6 +1,33 @@
 /** @type {HTMLCanvasElement} */
-let x = 0, y = 0;
 
+/** Criar gerado com seed para labirinto procedural */
+function criarGerador(seed) {
+  return function() {
+    let t = seed += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+}
+
+/** Vetor com modulo 1 com mesma direcao. */
+function vetor_unitario(ponto_inicial, ponto_final) {
+    const vetor = [ponto_final[0] - ponto_inicial[0], ponto_final[1] - ponto_inicial[1]];
+    const modulo = Math.round(Math.sqrt(vetor[0]**2 + vetor[1]**2) * 100) / 100;
+
+    if (modulo === 0) return [0, 0];
+
+    return [Math.round(vetor[0] * 100 / modulo) / 100, Math.round(vetor[1] * 100 / modulo) / 100];
+}
+
+/** Lógica de criação do labirinto */
+class Labirinto {
+    constructor() {
+        
+    }
+}
+
+/** Dinâmica como o jogo funcionará */
 class Jogo {
     constructor() {
         this.display = document.getElementById("display");
@@ -8,6 +35,7 @@ class Jogo {
         this.teclas = {};
         this.x = 0;
         this.y = 0;
+        this.camera = {x: 0, y: 0};
         this.movimentos = {};
 
         this.display.addEventListener("touchstart", (toque) => {
@@ -24,24 +52,17 @@ class Jogo {
         })
     }
 
+    /** Controles de touch screen */
     Touch() {
         if (this.movimentos["inicio"] && this.movimentos["final"]) {
-            if (Math.abs(this.movimentos["final"][0] - this.movimentos["inicio"][0]) > Math.abs(this.movimentos["final"][1] - this.movimentos["inicio"][1])) {
-                if (this.movimentos["final"][0] - this.movimentos["inicio"][0] > 0) {
-                    this.x += 20;
-                } else {
-                    this.x -= 20;
-                }
-            } else {
-                if (this.movimentos["final"][1] - this.movimentos["inicio"][1] > 0) {
-                    this.y += 20;
-                } else {
-                    this.y -= 20;
-                }
-            }
+            let direcao = vetor_unitario(this.movimentos["inicio"], this.movimentos["final"]);
+
+            this.x += 20 * direcao[0];
+            this.y += 20 * direcao[1];
         }
     }
 
+    /** Controles de teclado */
     Controles() {
         if (this.teclas['w']) {
             this.y -= 20;
@@ -60,12 +81,14 @@ class Jogo {
         }
     }
 
+    /** Desenhar elementos na tela */
     Desenhar() {
         this.ctx.clearRect(0, 0, this.display.width, this.display.height);
         this.ctx.fillStyle = "red";
         this.ctx.fillRect(10+this.x, 20+this.y, 50, 50);
     }
 
+    /** Função responsável para rodar o jogo */
     Rodar() {
         this.Controles();
         this.Touch();
@@ -74,6 +97,7 @@ class Jogo {
     }
 }
 
+/** Plataforma de rodar Jogo */
 let primeiro_jogo = new Jogo();
 
 window.addEventListener("keydown", (tecla) => {
