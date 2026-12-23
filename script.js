@@ -1,13 +1,14 @@
 /** @type {HTMLCanvasElement} */
 
-let seed = Number(prompt("Digite a seed do seu Labirinto ou valor aleatorio escolher"));
+let seed = prompt("Digite a seed do seu Labirinto ou deixe vazio para ser aleatório!");
 
-if (Number.isNaN(seed) && typeof seed !== Number) {
-    seed = Math.round(Math.random() * 100000000);
+if (/^\d+$/.test(seed.trim())) {
+    seed = Number(seed);
+} else {
+    seed = Math.random() * 100000000;
 }
-seed = Math.round(seed);
 
-let vicio = [(seed % 4 >= 2) ? 1 : -1, (seed % 6 < 3) ? 1 : -1];
+seed = Math.round(seed);
 
 document.addEventListener('touchmove', function(event) {
   // Impede o comportamento padrão de arrastar a tela
@@ -44,22 +45,67 @@ class Labirinto {
 
     /** Gera os blocos na parte visivel da camera*/
     camera_dentro(camera, largura_bloco, altura_bloco) {
+
+        /* 
+            Problemas:
+            * Geração é um labirinto não infinitamente conexo entre si
+            * Geração excessiva de voltas 3x3 abertas
+            
+            Solução que vai ser implementada:
+            * Criação de Chunks
+            * Algoritmo de Busca em Profundidade
+        */
         for (let x = camera.x; x <= largura_bloco + camera.x; x++) {
             for (let y = camera.y; y <= altura_bloco + camera.y; y++) {
                 if (
                     (x % 2 === 0 && y % 2 === 0)
                 ) {
-                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                    this.construir_bloco(x, y, "black", camera, largura_bloco, altura_bloco);
+                }
+                // Fileira 1
+                const mod = (n, m) => ((n % m) + m) % m;
+
+                let rx = mod(x, 4);
+                let ry = mod(y, 4);
+
+                // Posição do pai é (1, 1)
+                // Esquerda do pai -> posição (0, 1)
+                if (rx === 0 && ry === 1 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
+                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
+                }
+                // Direita do pai -> posição (2, 1)
+                if (rx === 2 && ry === 1 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
+                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
+                }
+                // Cima do pai -> posição (1, 0)
+                if (rx === 1 && ry === 0 && (this.gerador(x, y + 1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
+                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
+                }
+                // Baixo do pai -> posição (1, 2)
+                if (rx === 1 && ry === 2 && this.gerador(x, y - 1) < 0.5) {
+                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
                 }
 
-                if (Math.abs(x % 2) === 1 && Math.abs(y % 2) === 0 && this.gerador(x, y+vicio[1]) >= 0.5) {
-                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                // Posição do pai é (3, 3)
+                // Esquerda do pai -> posição (2, 3)
+                if (rx === 2 && ry === 3 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
+                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
                 }
 
-                if (Math.abs(x % 2) === 0 && Math.abs(y % 2) === 1 && this.gerador(x+vicio[0], y) < 0.5) {
-                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                // Direita do pai -> posição (4, 3)
+                if (rx === 0 && ry === 3 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
+                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
                 }
 
+                // Baixo do pai -> posição (3, 2)
+                if (rx === 3 && ry === 2 && (this.gerador(x, y+1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
+                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
+                }
+
+                // Cima do pai -> posição (3, 4)
+                if (rx === 3 && ry === 0 && this.gerador(x, y-1) < 0.5) {
+                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco); 
+                }
             }
         }
     }
@@ -90,23 +136,23 @@ class Labirinto {
     }
 
     /** Adiciona os blocos que estão visiveis e não estão repetidos */
-    construir_bloco(x, y, camera, largura_bloco, altura_bloco) {
+    construir_bloco(x, y, cor, camera, largura_bloco, altura_bloco) {
         const dentro_visao = (x - camera.x) >= 0 &&
         (y - camera.y) >= 0 &&
         (x - camera.x) <= largura_bloco &&
         (y - camera.y) <= altura_bloco;
 
-        const nao_criado = this.blocos.every((bloco) => bloco.x !== x || bloco.y !== y);
+        const nao_criado = this.blocos.every((bloco) => bloco.x !== x || bloco.y !== y || bloco.cor !== cor);
         
         if (nao_criado && dentro_visao) {
-            this.blocos.push({x: x, y: y});
+            this.blocos.push({x: x, y: y, cor: cor});
         }
     }
 
     /** Desenha o labirinto no ctx */
     desenhar_labirinto(ctx, camera) {
-        ctx.fillStyle = "black";
         this.blocos.forEach((bloco) => {
+            ctx.fillStyle = bloco.cor;
             ctx.fillRect((bloco.x - camera.x) * 50, (bloco.y - camera.y) * 50, 50, 50);
         })
     }
@@ -120,7 +166,7 @@ class Jogo {
         this.teclas = {};
         this.CENTRO = [Math.round(this.display.width / 100) * 50, Math.round(this.display.height / 100) * 50]
         this.x = this.CENTRO[0];
-        this.y = this.CENTRO[1];
+        this.y = this.CENTRO[1] - 50;
         this.dt = 4;
         this.camera = {x: 0, y: 0};
         this.movimentos = {};
