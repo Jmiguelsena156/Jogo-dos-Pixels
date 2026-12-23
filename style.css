@@ -1,9 +1,14 @@
+html, body {
+    overscroll-behavior-y: contain;
+}
+
 body {
     margin: 0;
     display: flex;
     justify-content: center;
     align-items: center;
     height: 100vh;
+    overflow-y: hidden;
 }
 
 #display {

@@ -1,5 +1,19 @@
 /** @type {HTMLCanvasElement} */
 
+let seed = Number(prompt("Digite a seed do seu Labirinto ou valor aleatorio escolher"));
+
+if (Number.isNaN(seed) && typeof seed !== Number) {
+    seed = Math.round(Math.random() * 100000000);
+}
+seed = Math.round(seed);
+
+let vicio = [(seed % 4 >= 2) ? 1 : -1, (seed % 6 < 3) ? 1 : -1];
+
+document.addEventListener('touchmove', function(event) {
+  // Impede o comportamento padrão de arrastar a tela
+  event.preventDefault();
+}, { passive: false });
+
 /** Criar gerado com seed para labirinto procedural */
 function criarGerador(seed) {
   return function(a, b) {
@@ -25,6 +39,7 @@ class Labirinto {
     constructor(seed) {
         this.gerador = criarGerador(seed);
         this.blocos = [];
+        this.temBloco = false;
     }
 
     /** Gera os blocos na parte visivel da camera*/
@@ -37,11 +52,25 @@ class Labirinto {
                     this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
                 }
 
-                if (Math.abs(x % 2) === 1 && Math.abs(y % 2) === 1 && this.gerador(x, y) >= 0.5) {
+                if (Math.abs(x % 2) === 1 && Math.abs(y % 2) === 0 && this.gerador(x, y+vicio[1]) >= 0.5) {
                     this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
                 }
+
+                if (Math.abs(x % 2) === 0 && Math.abs(y % 2) === 1 && this.gerador(x+vicio[0], y) < 0.5) {
+                    this.construir_bloco(x, y, camera, largura_bloco, altura_bloco);
+                }
+
             }
         }
+    }
+
+    Verificar_Bloco(x, y) {
+        const bloco = this.blocos.find((bloco) => bloco.x === x && bloco.y === y);
+        if (typeof bloco !== "undefined") {
+            return false;
+        }
+
+        return true;
     }
 
     /** Tira os blocos não visiveis pela camera do jogador */
@@ -92,11 +121,13 @@ class Jogo {
         this.CENTRO = [Math.round(this.display.width / 100) * 50, Math.round(this.display.height / 100) * 50]
         this.x = this.CENTRO[0];
         this.y = this.CENTRO[1];
+        this.dt = 4;
         this.camera = {x: 0, y: 0};
         this.movimentos = {};
         this.moveu = false
-        this.cenario = new Labirinto(100);
+        this.cenario = new Labirinto(seed);
         this.cenario.Modificar(this.camera, this.display);
+        this.PosJogador = {x: this.camera.x + Math.round(this.x / 50), y: this.camera.y + Math.round(this.y / 50)};
 
         this.display.addEventListener("touchstart", (toque) => {
             this.movimentos["inicio"] = [toque.touches[0].pageX, toque.touches[0].pageY];
@@ -110,30 +141,43 @@ class Jogo {
             this.movimentos["inicio"] = false;
             this.movimentos["final"] = false;
         })
+
     }
 
     /** Controles de touch screen */
     Touch() {
+        if (Date.now() % this.dt !== 0) return;
+
         if (this.movimentos["inicio"] && this.movimentos["final"]) {
             let direcao = vetor_unitario(this.movimentos["inicio"], this.movimentos["final"]);
+
+            if (
+                !this.cenario.Verificar_Bloco(this.PosJogador.x + Math.round(direcao[0]), this.PosJogador.y + Math.round(direcao[1])) ||
+                (
+                    !this.cenario.Verificar_Bloco(this.PosJogador.x, this.PosJogador.y + Math.round(direcao[1])) && 
+                    !this.cenario.Verificar_Bloco(this.PosJogador.x + Math.round(direcao[0]), this.PosJogador.y) 
+                )
+            ) return;
 
             if (
                 (this.x < this.CENTRO[0] + 2 * 50 && direcao[0] > 0) || 
                 (this.x > this.CENTRO[0] - 3 * 50 && direcao[0] < 0)
             ) {
-                this.x += Math.floor(direcao[0]) * 50;
+                this.x += Math.round(direcao[0]) * 50;
             } else {
-                this.camera.y += Math.floor(direcao[1]);
+                this.camera.x += Math.round(direcao[0]);
             }
 
             if (
                 (this.y > this.CENTRO[1] - 3 * 50 && direcao[1] < 0) ||
                 (this.y < this.CENTRO[1] + 2 * 50 && direcao[1] > 0)
             ) {
-                this.y += Math.floor(direcao[1]) * 50;
+                this.y += Math.round(direcao[1]) * 50;
             } else {
-                this.camera.y += Math.floor(direcao[1]);
+                this.camera.y += Math.round(direcao[1]);
             }
+
+            this.PosJogador = {x: Math.round(this.x / 50) + this.camera.x, y: Math.round(this.y / 50) + this.camera.y};
 
             this.moveu = true;
         }
@@ -141,34 +185,53 @@ class Jogo {
 
     /** Controles de teclado */
     Controles() {
-        if (this.teclas['w']  && this.y > this.CENTRO[1] - 3 * 50) {
-            this.y -= 50;
-        } else if (this.teclas['w']) {
-            this.camera.y -= 1;
-        }
-
-        if (this.teclas['s'] && this.y < this.CENTRO[1] + 2 * 50) {
-            this.y += 50;
-        } else if (this.teclas['s']) {
-            this.camera.y += 1;
-        }
-
-        if (this.teclas['a'] && this.x > this.CENTRO[0] - 3 * 50) {
-            this.x -= 50;
-        } else if (this.teclas['a']) {
-            this.camera.x -= 1;
-        }
-
-        if (this.teclas['d'] && this.x < this.CENTRO[0] + 2 * 50) {
-            this.x += 50;
-        } else if (this.teclas['d']) {
-            this.camera.x += 1;
-        }
+        if (Date.now() % this.dt !== 0) return;
 
         if (this.teclas['w'] || this.teclas['s'] || this.teclas['a'] || this.teclas['d']) {
+            let direcao = [0, 0];
+            if (this.teclas['w']) {
+                direcao[1] -= 1;
+            } else if (this.teclas['s']) {
+                direcao[1] += 1;
+            }
+
+            if (this.teclas['a']) {
+                direcao[0] -= 1;
+            } else if (this.teclas['d']) {
+                direcao[0] += 1;
+            }
+
+            if (
+                !this.cenario.Verificar_Bloco(this.PosJogador.x + direcao[0], this.PosJogador.y + direcao[1]) ||
+                (
+                    !this.cenario.Verificar_Bloco(this.PosJogador.x, this.PosJogador.y + direcao[1]) && 
+                    !this.cenario.Verificar_Bloco(this.PosJogador.x + direcao[0], this.PosJogador.y) 
+                )
+            ) return;
+
+            if (
+                (this.x < this.CENTRO[0] + 2 * 50 && direcao[0] > 0) || 
+                (this.x > this.CENTRO[0] - 3 * 50 && direcao[0] < 0)
+            ) {
+                this.x += direcao[0] * 50;
+            } else {
+                this.camera.x += direcao[0];
+            }
+
+            if (
+                (this.y > this.CENTRO[1] - 3 * 50 && direcao[1] < 0) ||
+                (this.y < this.CENTRO[1] + 2 * 50 && direcao[1] > 0)
+            ) {
+                this.y += direcao[1] * 50;
+            } else {
+                this.camera.y += direcao[1];
+            }
+
+            this.PosJogador = {x: Math.round(this.x / 50) + this.camera.x, y: Math.round(this.y / 50) + this.camera.y};
+
             this.moveu = true;
         }
-    }
+}
 
     /** Desenhar elementos na tela */
     Desenhar() {
