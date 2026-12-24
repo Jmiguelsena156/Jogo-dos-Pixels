@@ -2,7 +2,7 @@
 
 let seed = prompt("Digite a seed do seu Labirinto ou deixe vazio para ser aleatório!");
 
-if (/^\d+$/.test(seed.trim())) {
+if (/^\d+$/.test(seed?.trim())) {
     seed = Number(seed);
 } else {
     seed = Math.random() * 100000000;
@@ -40,76 +40,74 @@ class Labirinto {
     constructor(seed) {
         this.gerador = criarGerador(seed);
         this.blocos = [];
+        this.chunks = new Set();
+        this.SemBlocos = [];
         this.temBloco = false;
+        this.fechado = false;
     }
 
-    /** Gera os blocos na parte visivel da camera*/
-    camera_dentro(camera, largura_bloco, altura_bloco) {
+    /** Algoritmo de busca em profundidade*/
+    DFS(inicio, acao_visitar, verificar, limite) {
+        let visitados = new Set();
+        let caminho = [inicio];
+        const direcoes = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+        
+        while (caminho.length !== 0 && visitados.size <= 207) {
+            let atual = caminho.pop();
 
-        /* 
-            Problemas:
-            * Geração é um labirinto não infinitamente conexo entre si
-            * Geração excessiva de voltas 3x3 abertas
-            
-            Solução que vai ser implementada:
-            * Criação de Chunks
-            * Algoritmo de Busca em Profundidade
-        */
-        for (let x = camera.x; x <= largura_bloco + camera.x; x++) {
-            for (let y = camera.y; y <= altura_bloco + camera.y; y++) {
-                if (
-                    (x % 2 === 0 && y % 2 === 0)
-                ) {
-                    this.construir_bloco(x, y, "black", camera, largura_bloco, altura_bloco);
-                }
-                // Fileira 1
-                const mod = (n, m) => ((n % m) + m) % m;
-
-                let rx = mod(x, 4);
-                let ry = mod(y, 4);
-
-                // Posição do pai é (1, 1)
-                // Esquerda do pai -> posição (0, 1)
-                if (rx === 0 && ry === 1 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
-                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
-                }
-                // Direita do pai -> posição (2, 1)
-                if (rx === 2 && ry === 1 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
-                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
-                }
-                // Cima do pai -> posição (1, 0)
-                if (rx === 1 && ry === 0 && (this.gerador(x, y + 1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
-                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
-                }
-                // Baixo do pai -> posição (1, 2)
-                if (rx === 1 && ry === 2 && this.gerador(x, y - 1) < 0.5) {
-                    this.construir_bloco(x, y, "blue", camera, largura_bloco, altura_bloco);
+            if (!visitados.has(JSON.stringify(atual))) {
+                acao_visitar(atual.x, atual.y)
+                visitados.add(JSON.stringify(atual));
+                if (limite(atual.x, atual.y)) {
+                    this.SemBlocos.push(JSON.stringify(atual));
+                    continue;
                 }
 
-                // Posição do pai é (3, 3)
-                // Esquerda do pai -> posição (2, 3)
-                if (rx === 2 && ry === 3 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
-                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
-                }
+                for (let d of direcoes) {
+                    if (verificar(atual.x + d[0], atual.y + d[1])) {
+                        caminho.push({x: atual.x + d[0], y: atual.y + d[1]});
+                    }
 
-                // Direita do pai -> posição (4, 3)
-                if (rx === 0 && ry === 3 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
-                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
-                }
-
-                // Baixo do pai -> posição (3, 2)
-                if (rx === 3 && ry === 2 && (this.gerador(x, y+1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
-                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco);
-                }
-
-                // Cima do pai -> posição (3, 4)
-                if (rx === 3 && ry === 0 && this.gerador(x, y-1) < 0.5) {
-                    this.construir_bloco(x, y, "green", camera, largura_bloco, altura_bloco); 
                 }
             }
         }
     }
 
+    /** Permitir a conexão entre as chunks abrindo espaço pelo menos 8 pixels de distancia*/
+    ConectarChunks(Chunk_x, Chunk_y) {
+        this.DFS({x: Chunk_x, y: Chunk_y}, (x, y) => {
+        }, (x, y) => {
+            return this.Coordenar_Blocos(x, y);
+        }, (x, y) => {
+            return Math.abs(Chunk_x - x) === 7 || Math.abs(Chunk_y - y) === 7;
+        });
+    }
+
+    /** Gera os blocos na parte visivel da camera*/
+    camera_dentro(camera, largura_bloco, altura_bloco) {
+
+        const transformar_chunk = (num) => (num - (num % 16)) / 16;
+
+        for (let x = 0; x <= 1; x++) {
+            for (let y = 0; y <= 1; y++) {
+                let pontas = [x * largura_bloco + camera.x, y * altura_bloco + camera.y];
+                if (!this.chunks.has(JSON.stringify({x: transformar_chunk(pontas[0]), y: transformar_chunk(pontas[1])}))) {
+                    this.ConectarChunks(pontas[0] - pontas[0] % 16, pontas[1] - pontas[1] % 16);
+                    this.chunks.add(JSON.stringify({x: transformar_chunk(pontas[0]), y: transformar_chunk(pontas[1])}));
+                }
+            }
+        }
+
+        for (let x = camera.x; x <= largura_bloco + camera.x; x++) {
+            for (let y = camera.y; y <= altura_bloco + camera.y; y++) {
+                if (this.Coordenar_Blocos(x, y)) {
+                    this.construir_bloco(x, y, "black", camera, largura_bloco, altura_bloco);
+                }
+            }
+        }
+    }
+
+    /** Verificar se os blocos já foram colocado*/
     Verificar_Bloco(x, y) {
         const bloco = this.blocos.find((bloco) => bloco.x === x && bloco.y === y);
         if (typeof bloco !== "undefined") {
@@ -117,6 +115,65 @@ class Labirinto {
         }
 
         return true;
+    }
+
+    /** Coordenar a localização dos blocos para geração de labirintos*/
+    Coordenar_Blocos(x, y) {
+        if (
+            (x % 2 === 0 && y % 2 === 0)
+        ) {
+            return true;
+        }
+        
+        if (this.SemBlocos.includes(JSON.stringify({x: x, y: y}))) {
+            return false;
+        }
+
+        const mod = (n, m) => ((n % m) + m) % m;
+
+        let rx = mod(x, 4);
+        let ry = mod(y, 4);
+
+        // Posição do pai é (1, 1)
+        // Esquerda do pai -> posição (0, 1)
+        if (rx === 0 && ry === 1 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
+            return true;
+        }
+        // Direita do pai -> posição (2, 1)
+        if (rx === 2 && ry === 1 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
+            return true;
+        }
+        // Cima do pai -> posição (1, 0)
+        if (rx === 1 && ry === 0 && (this.gerador(x, y + 1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
+            return true;
+        }
+        // Baixo do pai -> posição (1, 2)
+        if (rx === 1 && ry === 2 && this.gerador(x, y - 1) < 0.5) {
+            return true;
+        }
+
+        // Posição do pai é (3, 3)
+        // Esquerda do pai -> posição (2, 3)
+        if (rx === 2 && ry === 3 && (this.gerador(x + 1, y) >= 0.5 && this.gerador(x + 3, y + 3) < 0.5)) {
+            return true;
+        }
+
+        // Direita do pai -> posição (4, 3)
+        if (rx === 0 && ry === 3 && (this.gerador(x - 1, y) < 0.5 || this.gerador(x + 1, y + 3) >= 0.5)) {
+            return true;
+        }
+
+        // Baixo do pai -> posição (3, 2)
+        if (rx === 3 && ry === 2 && (this.gerador(x, y+1) >= 0.5 && this.gerador(x, y - 3) >= 0.5)) {
+            return true;
+        }
+
+        // Cima do pai -> posição (3, 4)
+        if (rx === 3 && ry === 0 && this.gerador(x, y-1) < 0.5) {
+            return true; 
+        }
+
+        return false;
     }
 
     /** Tira os blocos não visiveis pela camera do jogador */
