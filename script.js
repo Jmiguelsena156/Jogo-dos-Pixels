@@ -42,12 +42,13 @@ class Labirinto {
         this.blocos = [];
         this.chunks = new Set();
         this.SemBlocos = [];
-        this.temBloco = false;
+        this.voltas_fechada = [];
+        this.direita = {};
         this.fechado = false;
     }
 
     /** Algoritmo de busca em profundidade*/
-    DFS(inicio, acao_visitar, verificar, limite) {
+    DFS(inicio, acao_visitar, verificar, limite, max_visitas = 207) {
         let visitados = new Set();
         let caminho = [inicio];
         const direcoes = [[0, 1], [1, 0], [-1, 0], [0, -1]];
@@ -58,6 +59,11 @@ class Labirinto {
             if (!visitados.has(JSON.stringify(atual))) {
                 acao_visitar(atual.x, atual.y)
                 visitados.add(JSON.stringify(atual));
+
+                if (this.direita.x < atual.x || !Object.hasOwn(this.direita, "x")) {
+                    this.direita = {x: atual.x, y: atual.y};
+                }
+
                 if (limite(atual.x, atual.y)) {
                     this.SemBlocos.push(JSON.stringify(atual));
                     continue;
@@ -68,40 +74,91 @@ class Labirinto {
                         caminho.push({x: atual.x + d[0], y: atual.y + d[1]});
                     }
 
+
                 }
             }
         }
+
+        if (visitados.size <= max_visitas) {
+            this.fechado = true;
+        } 
     }
 
     /** Permitir a conexão entre as chunks abrindo espaço pelo menos 8 pixels de distancia*/
-    ConectarChunks(Chunk_x, Chunk_y) {
-        this.DFS({x: Chunk_x, y: Chunk_y}, (x, y) => {
-        }, (x, y) => {
-            return this.Coordenar_Blocos(x, y);
-        }, (x, y) => {
-            return Math.abs(Chunk_x - x) === 7 || Math.abs(Chunk_y - y) === 7;
-        });
+    Chunks_Logica(Chunk_x, Chunk_y) {
+        // Verificando se todas as chunks estão conectados
+        this.DFS({x: Chunk_x, y: Chunk_y}, () => {
+            }, (x, y) => {
+                return this.Coordenar_Blocos(x, y);
+            }, (x, y) => {
+                return Math.abs(Chunk_x - x) === 7 || Math.abs(Chunk_y - y) === 7;
+            }
+        );
+
+        
+        // Verificando todos os vertices da chunk
+        this.direita = {};
+        this.fechado = false;
+        for (let i = 1; i <= 15; i += 2) {
+            for (let j = 1; j <= 15; j += 2) {
+                // Abrindo todos os caminhos fechados
+                this.DFS({x: Chunk_x + i, y: Chunk_y + j}, () => {
+                    }, (x, y) => {
+                        return !this.Coordenar_Blocos(x, y);
+                    }, () => false,
+                    68
+                )
+
+                if (this.fechado) {
+                    this.SemBlocos.push(JSON.stringify({x: this.direita.x + 1, y: this.direita.y}));
+                    this.fechado = false;
+                }
+                this.direita = {};
+
+            }
+        }
+
     }
 
     /** Gera os blocos na parte visivel da camera*/
     camera_dentro(camera, largura_bloco, altura_bloco) {
 
         const transformar_chunk = (num) => (num - (num % 16)) / 16;
+        const direcoes = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
-        for (let x = 0; x <= 1; x++) {
-            for (let y = 0; y <= 1; y++) {
+        // Resolução por chunks
+        for (let x = -1; x <= 1; x++) {
+            for (let y = -1; y <= 1; y++) {
                 let pontas = [x * largura_bloco + camera.x, y * altura_bloco + camera.y];
                 if (!this.chunks.has(JSON.stringify({x: transformar_chunk(pontas[0]), y: transformar_chunk(pontas[1])}))) {
-                    this.ConectarChunks(pontas[0] - pontas[0] % 16, pontas[1] - pontas[1] % 16);
+                    this.Chunks_Logica(pontas[0] - pontas[0] % 16, pontas[1] - pontas[1] % 16);
                     this.chunks.add(JSON.stringify({x: transformar_chunk(pontas[0]), y: transformar_chunk(pontas[1])}));
                 }
             }
         }
 
+        // Resolução por ladrilho
         for (let x = camera.x; x <= largura_bloco + camera.x; x++) {
             for (let y = camera.y; y <= altura_bloco + camera.y; y++) {
                 if (this.Coordenar_Blocos(x, y)) {
                     this.construir_bloco(x, y, "black", camera, largura_bloco, altura_bloco);
+                }
+
+                if (((x % 2 === 0 && y % 2 === 0))) {
+                    // Define uma direção aleatorio para blocos em branco
+                    let px = direcoes[Math.round(this.gerador(x, y) * 3)][0];
+                    let py = direcoes[Math.round(this.gerador(x, y) * 3)][1];
+                    
+                    if (
+                        !this.Coordenar_Blocos(x-1, y) &&
+                        !this.Coordenar_Blocos(x, y-1) && 
+                        !this.Coordenar_Blocos(x+1, y) && 
+                        !this.Coordenar_Blocos(x, y+1) &&
+                        !this.voltas_fechada.includes(JSON.stringify({x: x+px, y: y+px}))
+                    ) {
+                        this.construir_bloco(x + px, y + py, "black", camera, largura_bloco, altura_bloco);
+                        this.voltas_fechada.push(JSON.stringify({x: x+px, y: y+py}))
+                    }
                 }
             }
         }
@@ -122,6 +179,11 @@ class Labirinto {
         if (
             (x % 2 === 0 && y % 2 === 0)
         ) {
+            return true;
+        }
+
+        // Tira todas as voltas abertas 3x3
+        if (this.voltas_fechada.includes(JSON.stringify({x: x, y: y}))) {
             return true;
         }
         
